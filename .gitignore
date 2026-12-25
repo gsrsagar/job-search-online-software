@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Node / React
+node_modules/
+frontend/dist/
+node-backend/uploads/
+
+# Cloned third-party repos
+repos/
+
+# Environment & OS
+.env
+.DS_Store
+Thumbs.db
