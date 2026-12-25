@@ -308,18 +308,32 @@ export async function searchAllJobs({
   const expSuffix = EXPERIENCE_QUERY_MAP[experience] || '';
   const searchTerm = `${query.trim()} ${expSuffix} ${remote_only ? 'remote' : ''}`.trim();
 
+  const locations =
+    remote_only || /worldwide|global|remote|all/i.test(location)
+      ? ['India', 'United States', 'United Kingdom', 'Canada', 'Germany', 'Singapore']
+      : [location, 'Worldwide'];
+
   const tasks = [];
   if (sites.includes('linkedin') || sites.includes('naukri') || sites.includes('indeed')) {
-    tasks.push(fetchLinkedInJobs(searchTerm, location, 15));
+    for (const loc of locations.slice(0, 3)) {
+      tasks.push(fetchLinkedInJobs(searchTerm, loc, 25));
+    }
   }
-  if (remote_only || sites.includes('remotive')) tasks.push(fetchRemotiveJobs(query, 15));
-  if (remote_only || sites.includes('remoteok')) tasks.push(fetchRemoteOKJobs(query, 15));
-  if (remote_only || sites.includes('weworkremotely')) tasks.push(fetchWeWorkRemotelyJobs(kws, 15));
-  if (remote_only || sites.includes('jobicy')) tasks.push(fetchJobicyJobs(query, 15));
-  if (remote_only || sites.includes('workingnomads')) tasks.push(fetchWorkingNomadsJobs(kws, 15));
-  if (remote_only || sites.includes('himalayas')) tasks.push(fetchHimalayasJobs(kws, 15));
-  if (remote_only || sites.includes('arbeitnow')) tasks.push(fetchArbeitnowJobs(kws, 15));
+  if (remote_only || sites.includes('remotive')) tasks.push(fetchRemotiveJobs(kws[0] || query, 25));
+  if (remote_only || sites.includes('remoteok')) tasks.push(fetchRemoteOKJobs(kws[0] || query, 25));
+  if (remote_only || sites.includes('weworkremotely')) tasks.push(fetchWeWorkRemotelyJobs(kws, 25));
+  if (remote_only || sites.includes('jobicy')) tasks.push(fetchJobicyJobs(kws[0] || query, 25));
+  if (remote_only || sites.includes('workingnomads')) tasks.push(fetchWorkingNomadsJobs(kws, 25));
+  if (remote_only || sites.includes('himalayas')) tasks.push(fetchHimalayasJobs(kws, 25));
+  if (remote_only || sites.includes('arbeitnow')) tasks.push(fetchArbeitnowJobs(kws, 25));
 
   const results = await Promise.all(tasks);
-  return results.flat();
+  const seen = new Set();
+  const deduped = [];
+  for (const job of results.flat()) {
+    if (!job.apply_url || seen.has(job.apply_url)) continue;
+    seen.add(job.apply_url);
+    deduped.push(job);
+  }
+  return deduped;
 }

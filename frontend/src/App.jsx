@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import './index.css';
 
+const API_BASE = import.meta.env.VITE_API_URL || '';
+
 const PORTALS = [
   'naukri',
   'linkedin',
@@ -41,7 +43,7 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/jobs', {
+      const res = await fetch(`${API_BASE}/api/jobs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -82,7 +84,7 @@ export default function App() {
       formData.append('remote_only', String(remoteOnly));
       formData.append('results_wanted', '20');
 
-      const res = await fetch('/api/upload-resume', {
+      const res = await fetch(`${API_BASE}/api/upload-resume`, {
         method: 'POST',
         body: formData,
       });
