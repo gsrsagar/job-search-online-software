@@ -72,7 +72,15 @@ if (fs.existsSync(frontendDist)) {
     if (req.path.startsWith('/api')) return next();
     res.sendFile(path.join(frontendDist, 'index.html'));
   });
+} else {
+  app.get('/', (req, res) => {
+    res.status(200).json({ status: 'ok', service: 'India & Global JobHub API' });
+  });
 }
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => {
