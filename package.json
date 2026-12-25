@@ -1,0 +1,11 @@
+{
+  "name": "india-job-search-root",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "cd node-backend && npm install && npm run build",
+    "start": "cd node-backend && npm start"
+  }
+}
