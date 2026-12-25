@@ -1,49 +1,24 @@
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import { spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
+import { extractKeywordsFromText, searchAllJobs } from './scraper.js';
+
+const require = createRequire(import.meta.url);
+const pdfParse = require('pdf-parse');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const PYTHON_EXE = path.join(ROOT_DIR, '.venv', 'Scripts', 'python.exe');
-const SCRAPER_PY = path.join(ROOT_DIR, 'backend', 'scraper.py');
 
 const app = express();
-const upload = multer({ dest: path.join(__dirname, 'uploads') });
+const upload = multer({ storage: multer.memoryStorage() });
 
 app.use(cors());
 app.use(express.json());
-
-function runPythonScraper(args) {
-  return new Promise((resolve, reject) => {
-    const proc = spawn(PYTHON_EXE, [SCRAPER_PY, ...args], { cwd: ROOT_DIR });
-    let stdout = '';
-    let stderr = '';
-
-    proc.stdout.on('data', (data) => {
-      stdout += data.toString();
-    });
-    proc.stderr.on('data', (data) => {
-      stderr += data.toString();
-    });
-    proc.on('close', (code) => {
-      if (code !== 0 && !stdout.trim()) {
-        return reject(new Error(stderr || `Python exited with code ${code}`));
-      }
-      try {
-        const jsonStart = stdout.indexOf('{');
-        const parsed = JSON.parse(jsonStart >= 0 ? stdout.slice(jsonStart) : stdout);
-        resolve(parsed);
-      } catch (err) {
-        reject(new Error(`Failed to parse scraper output: ${err.message}`));
-      }
-    });
-  });
-}
 
 app.post('/api/jobs', async (req, res) => {
   try {
@@ -52,56 +27,54 @@ app.post('/api/jobs', async (req, res) => {
       location = 'India',
       experience = 'all',
       remote_only = false,
-      results_wanted = 20,
+      sites,
     } = req.body || {};
 
-    const args = [
-      '--query', String(query),
-      '--location', String(location),
-      '--experience', String(experience),
-      '--results', String(results_wanted),
-    ];
-    if (remote_only) args.push('--remote');
-
-    const data = await runPythonScraper(args);
-    res.json(data);
+    const jobs = await searchAllJobs({ query, location, experience, remote_only, sites });
+    res.json({ query, count: jobs.length, jobs });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 app.post('/api/upload-resume', upload.single('file'), async (req, res) => {
-  const filePath = req.file?.path;
   try {
-    if (!filePath) return res.status(400).json({ error: 'No resume file uploaded' });
+    if (!req.file) return res.status(400).json({ error: 'No resume file uploaded' });
 
-    const {
-      location = 'India',
-      experience = 'all',
-      remote_only = 'false',
-      results_wanted = '20',
-    } = req.body || {};
+    let text = '';
+    if (req.file.originalname.toLowerCase().endsWith('.pdf')) {
+      const parsed = await pdfParse(req.file.buffer);
+      text = parsed.text || '';
+    } else {
+      text = req.file.buffer.toString('utf-8');
+    }
 
-    const args = [
-      '--resume', filePath,
-      '--location', String(location),
-      '--experience', String(experience),
-      '--results', String(results_wanted),
-    ];
-    if (remote_only === 'true' || remote_only === true) args.push('--remote');
+    const keywords = extractKeywordsFromText(text);
+    const query = keywords.slice(0, 3).join(' ') || 'Software Developer';
+    const { location = 'India', experience = 'all', remote_only = 'false' } = req.body || {};
 
-    const data = await runPythonScraper(args);
-    res.json(data);
+    const jobs = await searchAllJobs({
+      query,
+      location,
+      experience,
+      remote_only: remote_only === 'true' || remote_only === true,
+    });
+    res.json({ extracted_keywords: keywords, query, count: jobs.length, jobs });
   } catch (err) {
     res.status(500).json({ error: err.message });
-  } finally {
-    if (filePath && fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
   }
 });
 
-const PORT = 5000;
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`Node.js Job Search API running on http://127.0.0.1:${PORT}`);
+const frontendDist = path.join(ROOT_DIR, 'frontend', 'dist');
+if (fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Pure Node.js Job Search API running on http://127.0.0.1:${PORT}`);
 });
